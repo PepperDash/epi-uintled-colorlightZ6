@@ -21,11 +21,33 @@ namespace PepperDash.Essentials.Plugins
         public CommunicationMonitorConfig CommunicationMonitorProperties { get; set; }
 
         /// <summary>
-        /// Optional brightness in percent (0-100, decimals allowed) to set after PowerOn turns blackout off.
-        /// Values outside 0-100 are clamped, with a Warning at startup. If null, PowerOn leaves brightness unchanged.
+        /// Power is brightness: PowerOff sets brightness to 0 and PowerOn sets it to this percent (0-100, decimals
+        /// allowed, scaled to the sender's 0-65535 range). Defaults to 100 when not set. Values outside 0-100 are
+        /// clamped, with a Warning at startup. Blackout is not touched: it is the video mute.
+        /// </summary>
+        [JsonProperty("powerOnBrightnessPercent")]
+        public double? PowerOnBrightnessPercent { get; set; }
+
+        /// <summary>
+        /// The old name of <see cref="PowerOnBrightnessPercent"/>, read so existing configs keep working.
+        /// The new name wins when both are present.
         /// </summary>
         [JsonProperty("powerOnBrightness")]
-        public double? PowerOnBrightness { get; set; }
+        private double? LegacyPowerOnBrightness
+        {
+            set
+            {
+                if (!PowerOnBrightnessPercent.HasValue)
+                    PowerOnBrightnessPercent = value;
+            }
+        }
+
+        /// <summary>
+        /// Optional high, medium and low brightness levels in percent (0-100), recalled from the bridge joins
+        /// and the Mobile Control messenger. Missing values default to 75, 50 and 20.
+        /// </summary>
+        [JsonProperty("brightness")]
+        public BrightnessConfigObject Brightness { get; set; }
 
         /// <summary>
         /// Preset recall on models the Class A protocol table lists without Preset Selection (S6, S6F, S10, S7).
@@ -46,6 +68,21 @@ namespace PepperDash.Essentials.Plugins
         {
             FriendlyNames = new List<ColorlightInputFriendlyName>();
         }
+    }
+
+    /// <summary>
+    /// The high, medium and low brightness levels, in percent (0-100).
+    /// </summary>
+    public class BrightnessConfigObject
+    {
+        [JsonProperty("high")]
+        public ushort? High { get; set; }
+
+        [JsonProperty("medium")]
+        public ushort? Medium { get; set; }
+
+        [JsonProperty("low")]
+        public ushort? Low { get; set; }
     }
 
     public class ColorlightInputFriendlyName

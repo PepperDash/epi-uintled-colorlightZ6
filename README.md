@@ -116,12 +116,30 @@ A key left out of the block uses the Essentials default (30000, 120000 or 300000
 
 Over TCP the plugin also sends the protocol's 1-second heartbeat to keep the connection open. It is not sent over UDP or serial, where the protocol doesn't use it.
 
-### Power-on brightness (`properties.powerOnBrightness`)
+### Power, brightness and video mute
 
-PowerOn only turns blackout off, so the screen comes back at whatever brightness it had. To set a brightness every time PowerOn is pressed, add `powerOnBrightness` in percent (0–100, decimals allowed). Values outside 0–100 are clamped, and a Warning is logged at startup. If it isn't set, PowerOn leaves brightness unchanged.
+**Power is brightness, and blackout is the video mute.** The two are independent.
+
+| Control | What it sends |
+|---|---|
+| PowerOff | Brightness 0 |
+| PowerOn | Brightness `powerOnBrightnessPercent` (default 100%) |
+| Video Mute On / Off / Toggle | Blackout (`0x11`): on = blackout enabled |
+
+Feedback follows the sender's status poll: power is **on while brightness is above 0**, and video mute is on while blackout is enabled. Power On does not clear a video mute, and Power Off does not set one, so a muted wall that is powered on is still black.
+
+`powerOnBrightnessPercent` is a percent (0-100, decimals allowed), scaled to the sender's 0-65535 range. When it isn't set, PowerOn goes to 100%. Values outside 0-100 are clamped with a Warning at startup, and 0 logs a Warning because PowerOn would leave the wall off.
 
 ```jsonc
-"powerOnBrightness": 75
+"powerOnBrightnessPercent": 75
+```
+
+The old name `powerOnBrightness` is still read, so existing configs keep working. Note the behavior change: it used to apply only if set and PowerOn also cleared blackout; now PowerOn always sets brightness (default 100%) and leaves blackout alone.
+
+`brightness` defines three recall levels in percent (0-100), used by the bridge joins 33-35 and the Mobile Control `/setBrightness` action. Any level left out defaults to 75 (high), 50 (medium) and 20 (low); values above 100 are clamped with a Warning.
+
+```jsonc
+"brightness": { "high": 75, "medium": 50, "low": 20 }
 ```
 
 ### Input codes
@@ -172,7 +190,8 @@ Input feedback comes from the sender's current input in the status poll, matched
 					// standard Essentials TCP/UDP control config here
 				},
 				"id": 0,       // first (or only) sender; sends 0x00 0x00 as the ID bytes
-				"powerOnBrightness": 75,   // optional: percent to set on PowerOn
+				"powerOnBrightnessPercent": 75,   // optional: percent PowerOn sets (default 100)
+				"brightness": { "high": 75, "medium": 50, "low": 20 },   // optional recall levels (percent)
 				"allowPresets": true,       // optional: S6/S6F/S10/S7 only; see Model support
 				"friendlyNames": [
 					{
@@ -237,13 +256,14 @@ The device is an Essentials v3 display (`TwoWayDisplayBase`, the same base as th
 
 | Interface | What the panel gets |
 |---|---|
-| `IHasPowerControlWithFeedback` | `PowerOn()` (Show On, then `powerOnBrightness` if set), `PowerOff()` (blackout), `PowerToggle()`, `PowerIsOnFeedback` |
+| `IHasPowerControlWithFeedback` | `PowerOn()` (brightness to `powerOnBrightnessPercent`, default 100%), `PowerOff()` (brightness 0), `PowerToggle()`, `PowerIsOnFeedback` (on while brightness is above 0) |
+| `IBasicVideoMuteWithFeedback` | `VideoMuteOn()`, `VideoMuteOff()`, `VideoMuteToggle()` and `VideoMuteIsOn`, all on blackout (`0x11`) |
 | `IHasInputs<string>` | `Inputs`: the selectable inputs, keyed `hdmi`, `dvi`, `dvi-2`, `dvi-3`, `dvi-4`, `sdi`, `sdi-2`, with `friendlyNames[].name` applied and `hideInput` inputs left out. Selecting one calls `SelectInput`; the current input follows the status poll |
 | `IWarmingCooling` | Always false: a sender has no warm-up or cool-down |
 | routing sink | One input port per visible input (HDMI, DVI, SDI), so a room can route a source to the wall |
 | `ICommunicationMonitor` | Online status, from the status poll |
 
-The plugin adds one messenger of its own for what the core messengers do not cover, at the same path: `/fullStatus`, `/setBrightness` (percent, 0-100), and a status with `brightness` (percent), `brightnessRaw` (0-65535) and `model`, pushed on change.
+The plugin adds one messenger of its own for what the core messengers do not cover, at the same path: `/fullStatus`, `/setBrightness` (a percent 0-100, or the string `high`, `medium` or `low` for the configured levels), and a status with `brightness` (percent), `brightnessRaw` (0-65535), `brightnessLevels` (`high`, `medium`, `low` percents) and `model`, pushed on change.
 
 The Essentials v3 core no longer has the `IInputHdmi1`, `IInputHdmi2` ... interfaces that v2 display plugins implemented. Inputs are exposed as `Inputs` and as routing ports instead.
 
@@ -257,8 +277,14 @@ The SIMPL bridge mapping is defined by the `ColorlightZ6BridgeJoinMap` class. Th
 
 | Join # | Name              | Direction   | Type     | Description                                                                                                                                     |
 |--------|-------------------|------------|----------|-------------------------------------------------------------------------------------------------------------------------------------------------|
-| 1      | PowerOff          | ToFromSIMPL| Digital  | Command: blackout on. Feedback: high while the sender is in blackout (from the status poll; set immediately when pressed). Clears when the connection drops. |
-| 2      | PowerOn           | ToFromSIMPL| Digital  | Command: blackout off. Feedback: high while the sender is showing the image (from the status poll; set immediately when pressed). Clears when the connection drops. |
+| 1      | PowerOff          | ToFromSIMPL| Digital  | Command: brightness 0. Feedback: high while brightness is 0 (from the status poll; set immediately when pressed). Clears when the connection drops. |
+| 2      | PowerOn           | ToFromSIMPL| Digital  | Command: brightness to `powerOnBrightnessPercent` (default 100%). Feedback: high while brightness is above 0. Clears when the connection drops. |
+| 30     | VideoMuteToggle   | FromSIMPL  | Digital  | Command: toggle blackout. |
+| 31     | VideoMuteOn       | ToFromSIMPL| Digital  | Command: blackout on (video mute on). Feedback: high while blackout is enabled. |
+| 32     | VideoMuteOff      | ToFromSIMPL| Digital  | Command: blackout off. Feedback: high while blackout is disabled. |
+| 33     | BrightnessHigh    | FromSIMPL  | Digital  | Command: brightness to `brightness.high` (default 75%). |
+| 34     | BrightnessMedium  | FromSIMPL  | Digital  | Command: brightness to `brightness.medium` (default 50%). |
+| 35     | BrightnessLow     | FromSIMPL  | Digital  | Command: brightness to `brightness.low` (default 20%). |
 | 11–17  | InputSelectOffset | ToFromSIMPL| Digital  | One-hot input select and feedback array. 11–17 map to inputs 1–7 (see [Input codes](#input-codes)). Feedback follows the sender's actual input from the status poll. Honors `friendlyNames.hideInput`. |
 | 50     | IsOnline          | ToSIMPL    | Digital  | High when the device is considered online by the communication monitor.                                                                         |
 
