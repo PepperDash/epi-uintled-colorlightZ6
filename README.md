@@ -233,17 +233,19 @@ Input feedback comes from the sender's current input in the status poll, matched
 
 ## Mobile Control
 
-If a Mobile Control device is loaded, the plugin registers a messenger at `/device/{deviceKey}`, so a touch panel can control the sender without SIMPL. Nothing to configure; `friendlyNames` names and `hideInput` apply.
+The device is an Essentials v3 display (`TwoWayDisplayBase`, the same base as the other display plugins) with `IHasInputs<string>`, so Mobile Control picks it up through the core display messengers at `/device/{deviceKey}` with nothing to configure:
 
-| Message | Direction | Content |
-|---|---|---|
-| `/fullStatus` | to plugin | Request the status; it is also pushed whenever power, brightness, input or model changes |
-| `/powerOn`, `/powerOff` | to plugin | Show On (then `powerOnBrightness` if set) and Show Off (blackout) |
-| `/setBrightness` | to plugin | Percent, 0-100 |
-| `/selectInput` | to plugin | Input number, 1-7 |
-| status | from plugin | `powerIsOn`, `brightness` (percent), `brightnessRaw` (0-65535), `currentInput` (1-7, 0 unknown), `inputs` (`number`, `name`, `hidden`), `model` |
+| Interface | What the panel gets |
+|---|---|
+| `IHasPowerControlWithFeedback` | `PowerOn()` (Show On, then `powerOnBrightness` if set), `PowerOff()` (blackout), `PowerToggle()`, `PowerIsOnFeedback` |
+| `IHasInputs<string>` | `Inputs`: the selectable inputs, keyed `hdmi`, `dvi`, `dvi-2`, `dvi-3`, `dvi-4`, `sdi`, `sdi-2`, with `friendlyNames[].name` applied and `hideInput` inputs left out. Selecting one calls `SelectInput`; the current input follows the status poll |
+| `IWarmingCooling` | Always false: a sender has no warm-up or cool-down |
+| routing sink | One input port per visible input (HDMI, DVI, SDI), so a room can route a source to the wall |
+| `ICommunicationMonitor` | Online status, from the status poll |
 
-Other code can use the public `PowerIsOnFeedback`, `PowerIsOffFeedback`, `BrightnessFeedback`, `InputNumberFeedback`, `SelectInput(ushort)` and `GetInputs()` instead of the bridge. Online status comes from `CommunicationMonitor`, which the core device list already reports.
+The plugin adds one messenger of its own for what the core messengers do not cover, at the same path: `/fullStatus`, `/setBrightness` (percent, 0-100), and a status with `brightness` (percent), `brightnessRaw` (0-65535) and `model`, pushed on change.
+
+The Essentials v3 core no longer has the `IInputHdmi1`, `IInputHdmi2` ... interfaces that v2 display plugins implemented. Inputs are exposed as `Inputs` and as routing ports instead.
 
 **Input select by model:** the code sent is the Z6's (see [Input codes](#input-codes)). It is only expected to work on the Z6 over TCP. The S6/S6F over UDP numbers its inputs differently, and select has not been checked on one; set `friendlyNames[].inputCode` to the sender's own code and verify on hardware. Input *feedback* is read from the status poll on every model, and shows 0 when the code matches no input number.
 

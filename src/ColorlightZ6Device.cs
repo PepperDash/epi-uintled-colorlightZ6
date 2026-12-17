@@ -6,13 +6,17 @@ using PepperDash.Essentials.Core;
 using PepperDash.Essentials.AppServer.Messengers;
 using PepperDash.Essentials.Core.Bridges;
 using PepperDash.Essentials.Core.DeviceTypeInterfaces;
+using TwoWayDisplayBase = PepperDash.Essentials.Devices.Common.Displays.TwoWayDisplayBase;
 using System;
 using System.Linq;
 using System.Collections.Generic;
 
 namespace PepperDash.Essentials.Plugins
 {
-	public class ColorlightZ6Device : EssentialsBridgeableDevice, ICommunicationMonitor, IDisposable
+	// TwoWayDisplayBase gives Essentials v3 the display interfaces Mobile Control hooks up: IHasPowerControlWithFeedback
+	// (power on/off/toggle and PowerIsOnFeedback), IWarmingCooling, routing sink with input ports, and the current
+	// input. IHasInputs adds the selectable inputs. Same pattern as the Samsung MDC display plugin.
+	public class ColorlightZ6Device : TwoWayDisplayBase, ICommunicationMonitor, IBridgeAdvanced, IHasInputs<string>, IDisposable
 	{
 		private CTimer _heartbeatTimer;
 		// per manufacturer documentation, heartbeat must be sent every 1-second
@@ -33,11 +37,15 @@ namespace PepperDash.Essentials.Plugins
 		public IntFeedback InputNumberFeedback;
 		public IntFeedback BrightnessFeedback;
 		public StringFeedback ModelFeedback;
-		/// <summary>True while blackout is off (Show On). Public so other code does not need the bridge.</summary>
-		public BoolFeedback PowerIsOnFeedback;
 		/// <summary>True while blackout is on (Show Off).</summary>
 		public BoolFeedback PowerIsOffFeedback;
 		private static readonly string[] DefaultInputNames = { "HDMI", "DVI", "DVI-2", "DVI-3", "DVI-4", "SDI", "SDI-2" };
+		private static readonly string[] InputKeys = { "hdmi", "dvi", "dvi-2", "dvi-3", "dvi-4", "sdi", "sdi-2" };
+		private static readonly eRoutingPortConnectionType[] InputConnectionTypes =
+		{
+			eRoutingPortConnectionType.Hdmi, eRoutingPortConnectionType.Dvi, eRoutingPortConnectionType.Dvi,
+			eRoutingPortConnectionType.Dvi, eRoutingPortConnectionType.Dvi, eRoutingPortConnectionType.Sdi, eRoutingPortConnectionType.Sdi
+		};
 		private ushort _brightness;
 		private string _model = string.Empty;
 		private byte? _modelCode;
@@ -94,10 +102,11 @@ namespace PepperDash.Essentials.Plugins
 			InputNumberFeedback = new IntFeedback(Key + "-InputNumberFeedback", () => InputNumber);
 			BrightnessFeedback = new IntFeedback(Key + "-BrightnessFeedback", () => _brightness);
 			ModelFeedback = new StringFeedback(Key + "-ModelFeedback", () => _model);
-			PowerIsOnFeedback = new BoolFeedback(Key + "-PowerIsOnFeedback", () => _powerIsOn);
 			PowerIsOffFeedback = new BoolFeedback(Key + "-PowerIsOffFeedback", () => _powerIsOff);
 
 			this.LogInformation("Creating Colorlight Z6 controller with id: {Id}", _id);
+
+			SetupInputs();
 
 			if (config.PowerOnBrightness.HasValue)
 			{
@@ -265,6 +274,98 @@ namespace PepperDash.Essentials.Plugins
 			CommunicationMonitor.IsOnlineFeedback.FireUpdate();
 		}
 
+		#region Display interfaces (Essentials v3)
+
+		/// <summary>The selectable inputs (IHasInputs). Hidden inputs are left out.</summary>
+		public ISelectableItems<string> Inputs { get; private set; }
+
+		protected override Func<bool> PowerIsOnFeedbackFunc
+		{
+			get { return () => _powerIsOn; }
+		}
+
+		// A sender has no warm-up or cool-down
+		protected override Func<bool> IsWarmingUpFeedbackFunc
+		{
+			get { return () => false; }
+		}
+
+		protected override Func<bool> IsCoolingDownFeedbackFunc
+		{
+			get { return () => false; }
+		}
+
+		protected override Func<string> CurrentInputFeedbackFunc
+		{
+			get { return () => GetInputKey(_inputNumber); }
+		}
+
+		public override void PowerToggle()
+		{
+			if (_powerIsOn)
+				PowerOff();
+			else
+				PowerOn();
+		}
+
+		/// <summary>Called by the routing layer with the input port's selector, which is an Action.</summary>
+		public override void ExecuteSwitch(object selector)
+		{
+			var action = selector as Action;
+			if (action != null)
+				action();
+		}
+
+		private static string GetInputKey(int number)
+		{
+			return number >= 1 && number <= InputKeys.Length ? InputKeys[number - 1] : string.Empty;
+		}
+
+		/// <summary>
+		/// Builds Inputs and the routing input ports from the seven inputs, applying friendlyNames names and
+		/// leaving out inputs with hideInput.
+		/// </summary>
+		private void SetupInputs()
+		{
+			var inputs = new ColorlightInputs();
+
+			for (var i = 0; i < InputKeys.Length; i++)
+			{
+				var number = i + 1;
+				if (IsInputHidden(number))
+					continue;
+
+				var key = InputKeys[i];
+				var friendly = GetFriendlyConfigForButton(number);
+				var name = friendly != null && !string.IsNullOrEmpty(friendly.Name) ? friendly.Name : DefaultInputNames[i];
+				var capturedNumber = number;
+
+				inputs.Items[key] = new ColorlightInput(key, name, number, this);
+
+				var port = new RoutingInputPort(key, eRoutingSignalType.Video, InputConnectionTypes[i],
+					new Action(() => SelectInput((ushort)capturedNumber)), this);
+				port.FeedbackMatchObject = key;
+				InputPorts.Add(port);
+			}
+
+			Inputs = inputs;
+		}
+
+		/// <summary>Moves the selected flag and current item to the given input number (0 for none).</summary>
+		private void UpdateSelectedInput(int number)
+		{
+			var inputs = Inputs as ColorlightInputs;
+			if (inputs == null)
+				return;
+
+			foreach (var item in inputs.Items.Values.OfType<ColorlightInput>())
+				item.IsSelected = item.Number == number;
+
+			inputs.CurrentItem = GetInputKey(number);
+		}
+
+		#endregion
+
 		public int InputNumber
         {
             get { return _inputNumber; }
@@ -274,6 +375,8 @@ namespace PepperDash.Essentials.Plugins
 
                 _inputNumber = value;
                 InputNumberFeedback.FireUpdate();
+				CurrentInputFeedback.FireUpdate();
+				UpdateSelectedInput(value);
 				UpdateBooleanFeedback(value);
             }
         }
@@ -284,21 +387,6 @@ namespace PepperDash.Essentials.Plugins
 				return null;
 
 			return _config.FriendlyNames.FirstOrDefault(f => f.InputNumber == inputNumber);
-		}
-
-		/// <summary>
-		/// The seven selectable inputs with their friendlyNames name and hideInput flag applied.
-		/// A hidden input keeps its default name here; the flag says not to show it.
-		/// </summary>
-		public IEnumerable<ColorlightInputInfo> GetInputs()
-		{
-			for (var i = 0; i < DefaultInputNames.Length; i++)
-			{
-				var number = i + 1;
-				var friendly = GetFriendlyConfigForButton(number);
-				var name = friendly != null && !string.IsNullOrEmpty(friendly.Name) ? friendly.Name : DefaultInputNames[i];
-				yield return new ColorlightInputInfo { Number = number, Name = name, Hidden = IsInputHidden(number) };
-			}
 		}
 
 		/// <summary>Brightness as 0-100 percent.</summary>
@@ -424,7 +512,7 @@ namespace PepperDash.Essentials.Plugins
 				}
 			}
 		
-		public override void LinkToApi(BasicTriList trilist, uint joinStart, string joinMapKey, EiscApiAdvanced bridge)
+		public void LinkToApi(BasicTriList trilist, uint joinStart, string joinMapKey, EiscApiAdvanced bridge)
 		{
 			var joinMap = new ColorlightZ6BridgeJoinMap(joinStart);
 			_trilist = trilist;
@@ -707,7 +795,7 @@ namespace PepperDash.Essentials.Plugins
 		/// <summary>
 		/// PowerOn command triggers `Show On` within manufacturers API
 		/// </summary>
-		public void PowerOn()
+		public override void PowerOn()
 		{
 			_powerIsOn = true;
 			_powerIsOff = false;
@@ -723,7 +811,7 @@ namespace PepperDash.Essentials.Plugins
 		/// <summary>
 		/// PowerOff command triggers `Show Off` within manufacturers API
 		/// </summary>
-		public void PowerOff()
+		public override void PowerOff()
 		{
 			_powerIsOn = false;
 			_powerIsOff = true;
