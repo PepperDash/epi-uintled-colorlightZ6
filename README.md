@@ -142,6 +142,24 @@ The old name `powerOnBrightness` is still read, so existing configs keep working
 "brightness": { "high": 75, "medium": 50, "low": 20 }
 ```
 
+### Active inputs (`properties.activeInputs`)
+
+`activeInputs` is the same configuration object as the Samsung MDC display plugin: a list of `{ "key", "name" }` entries. The inputs are offered in this order, with this name, to Mobile Control and the SIMPL bridge (input names, buttons 11-17 and their feedback). An input not listed is hidden. If `activeInputs` is not set or empty, all seven inputs are offered with their default names.
+
+| Key | Input | Bridge input number |
+|---|---|---|
+| `hdmi` | HDMI | 1 |
+| `dvi` | DVI | 2 |
+| `dvi-2` | DVI-2 | 3 |
+| `dvi-3` | DVI-3 | 4 |
+| `dvi-4` | DVI-4 | 5 |
+| `sdi` | SDI | 6 |
+| `sdi-2` | SDI-2 | 7 |
+
+An entry may also carry an optional `inputCode` for senders that are not a Z6 (see [Input codes](#input-codes)). An unknown or duplicate key is logged as a Warning and ignored.
+
+`friendlyNames` is gone: it was replaced by `activeInputs`. A config that still has it loads, the entries are ignored, and a Warning says so. Its per-button SIMPL actions (`inputSelect`, `brightness`, `preset`) were removed too: buttons 11-17 are plain input select, and brightness and presets have their own joins.
+
 ### Input codes
 
 Each input number (buttons 11–17, analog 11) is sent to the sender as a protocol input code. The defaults follow the Z6:
@@ -156,7 +174,7 @@ Each input number (buttons 11–17, analog 11) is sent to the sender as a protoc
 | 6 | 16 | SDI | 32 (0x20) |
 | 7 | 17 | SDI-2 | 33 (0x21) |
 
-For other models, set `inputCode` (decimal) on that input's `friendlyNames` entry. Codes from the Class A protocol for models other than the Z6:
+For other models, set `inputCode` (decimal) on that input's `activeInputs` entry. Codes from the Class A protocol for models other than the Z6:
 
 | Inputs | Codes |
 |---|---|
@@ -168,8 +186,8 @@ For other models, set `inputCode` (decimal) on that input's `friendlyNames` entr
 | VGA, AV1, AV2 | 64, 65, 66 (0x40–0x42) |
 
 ```jsonc
-"friendlyNames": [
-	{ "inputNumber": 2, "name": "DVI 1", "inputCode": 1 }   // DVI1 on a non-Z6 sender
+"activeInputs": [
+	{ "key": "dvi", "name": "DVI 1", "inputCode": 1 }   // DVI1 on a non-Z6 sender
 ]
 ```
 
@@ -193,33 +211,10 @@ Input feedback comes from the sender's current input in the status poll, matched
 				"powerOnBrightnessPercent": 75,   // optional: percent PowerOn sets (default 100)
 				"brightness": { "high": 75, "medium": 50, "low": 20 },   // optional recall levels (percent)
 				"allowPresets": true,       // optional: S6/S6F/S10/S7 only; see Model support
-				"friendlyNames": [
-					{
-						"inputNumber": 1,       // button 11
-						"name": "HDMI Processor",
-						"hideInput": false,
-						"inputSelect": 1,       // optional: route to input 1 (default behavior)
-						"brightness": 32767,    // optional: 50% brightness
-						"preset": 1             // optional: recall preset 1
-					},
-					{
-						"inputNumber": 2,       // button 12
-						"name": "Scene - Movie",
-						"hideInput": false,
-						"brightness": 49149,    // brightness-only scene (75%)
-						"preset": 3             // optional: preset 3
-					},
-					{
-						"inputNumber": 3,       // button 13
-						"name": "Preset Only",
-						"hideInput": false,
-						"preset": 5             // preset-only scene
-					},
-					{
-						"inputNumber": 7,       // button 17
-						"name": "Spare",
-						"hideInput": true        // hidden from SIMPL: no button action, no feedback, blank name
-					}
+				"activeInputs": [           // optional: the inputs to offer, in this order (omit for all seven)
+					{ "key": "hdmi", "name": "HDMI Processor" },
+					{ "key": "dvi", "name": "DVI", "inputCode": 1 },   // optional inputCode for non-Z6 senders
+					{ "key": "sdi", "name": "SDI" }
 				]
 			}
 		},
@@ -258,7 +253,7 @@ The device is an Essentials v3 display (`TwoWayDisplayBase`, the same base as th
 |---|---|
 | `IHasPowerControlWithFeedback` | `PowerOn()` (brightness to `powerOnBrightnessPercent`, default 100%), `PowerOff()` (brightness 0), `PowerToggle()`, `PowerIsOnFeedback` (on while brightness is above 0) |
 | `IBasicVideoMuteWithFeedback` | `VideoMuteOn()`, `VideoMuteOff()`, `VideoMuteToggle()` and `VideoMuteIsOn`, all on blackout (`0x11`) |
-| `IHasInputs<string>` | `Inputs`: the selectable inputs, keyed `hdmi`, `dvi`, `dvi-2`, `dvi-3`, `dvi-4`, `sdi`, `sdi-2`, with `friendlyNames[].name` applied and `hideInput` inputs left out. Selecting one calls `SelectInput`; the current input follows the status poll |
+| `IHasInputs<string>` | `Inputs`: the selectable inputs, keyed `hdmi`, `dvi`, `dvi-2`, `dvi-3`, `dvi-4`, `sdi`, `sdi-2`, named and ordered by `activeInputs` (all seven when it is not set), with inputs it does not list left out. Selecting one calls `SelectInput`; the current input follows the status poll |
 | `IWarmingCooling` | Always false: a sender has no warm-up or cool-down |
 | routing sink | One input port per visible input (HDMI, DVI, SDI), so a room can route a source to the wall |
 | `ICommunicationMonitor` | Online status, from the status poll |
@@ -267,7 +262,7 @@ The plugin adds one messenger of its own for what the core messengers do not cov
 
 The Essentials v3 core no longer has the `IInputHdmi1`, `IInputHdmi2` ... interfaces that v2 display plugins implemented. Inputs are exposed as `Inputs` and as routing ports instead.
 
-**Input select by model:** the code sent is the Z6's (see [Input codes](#input-codes)). It is only expected to work on the Z6 over TCP. The S6/S6F over UDP numbers its inputs differently, and select has not been checked on one; set `friendlyNames[].inputCode` to the sender's own code and verify on hardware. Input *feedback* is read from the status poll on every model, and shows 0 when the code matches no input number.
+**Input select by model:** the code sent is the Z6's (see [Input codes](#input-codes)). It is only expected to work on the Z6 over TCP. The S6/S6F over UDP numbers its inputs differently, and select has not been checked on one; set `activeInputs[].inputCode` to the sender's own code and verify on hardware. Input *feedback* is read from the status poll on every model, and shows 0 when the code matches no input number.
 
 ## SIMPL Bridge Join Map
 
@@ -285,7 +280,7 @@ The SIMPL bridge mapping is defined by the `ColorlightZ6BridgeJoinMap` class. Th
 | 33     | BrightnessHigh    | FromSIMPL  | Digital  | Command: brightness to `brightness.high` (default 75%). |
 | 34     | BrightnessMedium  | FromSIMPL  | Digital  | Command: brightness to `brightness.medium` (default 50%). |
 | 35     | BrightnessLow     | FromSIMPL  | Digital  | Command: brightness to `brightness.low` (default 20%). |
-| 11–17  | InputSelectOffset | ToFromSIMPL| Digital  | One-hot input select and feedback array. 11–17 map to inputs 1–7 (see [Input codes](#input-codes)). Feedback follows the sender's actual input from the status poll. Honors `friendlyNames.hideInput`. |
+| 11–17  | InputSelectOffset | ToFromSIMPL| Digital  | One-hot input select and feedback array. 11–17 map to inputs 1–7 (see [Input codes](#input-codes)). Feedback follows the sender's actual input from the status poll. Honors `activeInputs` (unlisted inputs are hidden). |
 | 50     | IsOnline          | ToSIMPL    | Digital  | High when the device is considered online by the communication monitor.                                                                         |
 
 ### Analog joins

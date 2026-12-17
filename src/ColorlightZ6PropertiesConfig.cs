@@ -1,4 +1,5 @@
 ﻿using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using PepperDash.Core;
 using PepperDash.Essentials.Core;
 using System.Collections.Generic;
@@ -59,14 +60,55 @@ namespace PepperDash.Essentials.Plugins
         public bool? AllowPresets { get; set; }
 
         /// <summary>
-        /// Optional per-input configuration for friendly names and visibility.
+        /// The inputs to offer, the same configuration object as the Samsung MDC display plugin: a list of
+        /// <c>{ "key", "name" }</c> entries, shown in this order with this name. Keys: hdmi, dvi, dvi-2, dvi-3, dvi-4,
+        /// sdi, sdi-2. An input not listed is hidden (Mobile Control and the SIMPL bridge). If not set or empty, all
+        /// seven inputs are offered with their default names. An entry may also carry an <c>inputCode</c>.
+        /// </summary>
+        [JsonProperty("activeInputs")]
+        public List<ActiveInputs> ActiveInputs { get; set; }
+
+        /// <summary>
+        /// True when the config still has the old friendlyNames, which activeInputs replaced. It is ignored.
         /// </summary>
         [JsonProperty("friendlyNames")]
-        public List<ColorlightInputFriendlyName> FriendlyNames { get; set; }
+        private JToken LegacyFriendlyNames
+        {
+            set { HasLegacyFriendlyNames = value != null && value.Type != JTokenType.Null && value.HasValues; }
+        }
+
+        [JsonIgnore]
+        public bool HasLegacyFriendlyNames { get; private set; }
 
         public ColorlightZ6PropertiesConfig()
         {
-            FriendlyNames = new List<ColorlightInputFriendlyName>();
+            ActiveInputs = new List<ActiveInputs>();
+        }
+    }
+
+    /// <summary>
+    /// One offered input: <c>key</c> picks it from the sender's inputs (hdmi, dvi, dvi-2, dvi-3, dvi-4, sdi, sdi-2) and
+    /// <c>name</c> is what the panel shows. Same shape as Samsung MDC's activeInputs.
+    /// </summary>
+    public class ActiveInputs : IKeyName
+    {
+        [JsonProperty("key")]
+        public string Key { get; set; }
+
+        [JsonProperty("name")]
+        public string Name { get; set; }
+
+        /// <summary>
+        /// Optional protocol input code (decimal, 0-255) the sender uses for this input. Overrides the built-in
+        /// default, which follows the Z6 (16 = 0x10 HDMI, 80 = 0x50 DVI, 32 = 0x20 SDI). Other models differ.
+        /// </summary>
+        [JsonProperty("inputCode")]
+        public byte? InputCode { get; set; }
+
+        public ActiveInputs()
+        {
+            Key = string.Empty;
+            Name = string.Empty;
         }
     }
 
@@ -83,52 +125,5 @@ namespace PepperDash.Essentials.Plugins
 
         [JsonProperty("low")]
         public ushort? Low { get; set; }
-    }
-
-    public class ColorlightInputFriendlyName
-    {
-        /// <summary>
-        /// 1-based input number (1-7) corresponding to the device input.
-        /// </summary>
-        [JsonProperty("inputNumber")]
-        public int InputNumber { get; set; }
-
-        /// <summary>
-        /// Friendly name to appear on the SIMPL bridge.
-        /// </summary>
-        [JsonProperty("name")]
-        public string Name { get; set; }
-
-        /// <summary>
-        /// When true, the input is hidden from the SIMPL bridge UI (button disabled/blank).
-        /// </summary>
-        [JsonProperty("hideInput")]
-        public bool HideInput { get; set; }
-
-        /// <summary>
-        /// Optional override for which device input to select when this button is pressed.
-        /// If null, defaults to using inputNumber as the routed input.
-        /// </summary>
-        [JsonProperty("inputSelect")]
-        public int? InputSelect { get; set; }
-
-        /// <summary>
-        /// Optional protocol input code (decimal, 0-255) the sender uses for this input number.
-        /// Overrides the built-in default, which follows the Z6 (e.g. 16 = 0x10 HDMI, 80 = 0x50 DVI).
-        /// </summary>
-        [JsonProperty("inputCode")]
-        public byte? InputCode { get; set; }
-
-        /// <summary>
-        /// Optional brightness level (0-65535) to apply when this button is pressed.
-        /// </summary>
-        [JsonProperty("brightness")]
-        public ushort? Brightness { get; set; }
-
-        /// <summary>
-        /// Optional preset number to recall when this button is pressed.
-        /// </summary>
-        [JsonProperty("preset")]
-        public ushort? Preset { get; set; }
     }
 }

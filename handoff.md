@@ -17,7 +17,7 @@ Use this plugin to drive an LED wall processor (a SiliconCore SCT-SBS6F, believe
 | S6/S6F support, status polling, protocol fixes | Done | #6 |
 | `RecallPreset(int)` so a room plugin finds it by name | Done. No `ushort` overload, on purpose (a lookup by name alone would be ambiguous) | #10 |
 | S6/S6F preset recall | Send the frame and log a Warning. `properties.allowPresets`: `true` silences, `false` blocks. See concern 1 | #11, #14 |
-| Display interfaces for Mobile Control | `TwoWayDisplayBase` (power with feedback, `IWarmingCooling`, routing sink), `IHasInputs<string>` (`hdmi`, `dvi`, `dvi-2`..`dvi-4`, `sdi`, `sdi-2`; friendlyNames applied, `hideInput` omitted), one routing input port per visible input, public `SelectInput`. v3 has no `IInputHdmi1`... interfaces | #13 |
+| Display interfaces for Mobile Control | `TwoWayDisplayBase` (power with feedback, `IWarmingCooling`, routing sink), `IHasInputs<string>` (`hdmi`, `dvi`, `dvi-2`..`dvi-4`, `sdi`, `sdi-2`; `activeInputs` names and order, unlisted inputs omitted), one routing input port per visible input, public `SelectInput`. v3 has no `IInputHdmi1`... interfaces | #13 |
 | Messenger | `ColorlightMessenger` at `/device/{key}`: `/fullStatus`, `/setBrightness` (percent, or `high`, `medium`, `low`), status `brightness`, `brightnessRaw`, `brightnessLevels`, `model`. Power, inputs and video mute come from the core messengers | #12, #13, #15 |
 | **Power is brightness, blackout is the video mute** | PowerOff = brightness 0; PowerOn = `powerOnBrightnessPercent` (default 100, scaled to 0-65535; old name `powerOnBrightness` still read). Power feedback = brightness above 0. `IBasicVideoMuteWithFeedback` on blackout (`0x11`), independent of power. New `brightness: { high, medium, low }` (default 75/50/20). Bridge joins 30 to 32 (video mute), 33 to 35 (levels) | #15 |
 
@@ -26,7 +26,7 @@ Issues: #7 and #9 are closed. **#8 is open** for the S6F hardware test.
 ## 3. Remaining
 
 1. **Field test on a real S6F** (settles #8). Recall a preset over the transport the sender actually uses, and record the model code (the `Model` join or the log), the transport and whether the wall changes. If it works: change the README `?` to a check, and decide the default. If not: set the README to a cross, make blocking the default, and tell the consumer layouts cannot be presets on that wall.
-2. **Check input select on an S6F.** The plugin sends the Z6 codes by default. Other models use different codes (see the Class A document, "Setting Input Video Source"). Set `friendlyNames[].inputCode` and record what works.
+2. **Check input select on an S6F.** The plugin sends the Z6 codes by default. Other models use different codes (see the Class A document, "Setting Input Video Source"). Set `activeInputs[].inputCode` and record what works.
 3. **Check Mobile Control** against a live panel and the React app: the core power, inputs and video mute messengers, the routing sink (`ExecuteSwitch`), and `/setBrightness`. All were only built, not run.
 4. **Release a prerelease** from `feature/v3-migration` and repin the consumer. Merging does not publish. Branches follow `feat/<name>`; **do not edit `.releaserc.json` to get a branch to build.**
 5. **Consumer side (separate repo):** make its layout lookup accept any single integer-typed `RecallPreset` and convert. It also looks for `ApplyLayout(uint, uint)`, which this plugin does not have.
@@ -54,7 +54,7 @@ Issues: #7 and #9 are closed. **#8 is open** for the S6F hardware test.
 | `src/ColorlightInputs.cs` | `ColorlightInputs` and `ColorlightInput` for `IHasInputs<string>` |
 | `src/ColorlightMessenger.cs` | Messenger for brightness and model |
 | `src/ColorlightModels.cs` | Model names and the `NoPresets` list (unconfirmed, see concern 1) |
-| `src/ColorlightZ6PropertiesConfig.cs` | `control`, `id`, `powerOnBrightnessPercent`, `brightness` (`BrightnessConfigObject`), `allowPresets`, `friendlyNames[]` |
+| `src/ColorlightZ6PropertiesConfig.cs` | `control`, `id`, `powerOnBrightnessPercent`, `brightness` (`BrightnessConfigObject`), `allowPresets`, `activeInputs[]` |
 | `src/ColorlightZ6BridgeJoinMap.cs` | Bridge joins, including 30 to 35 |
 | `src/ColorlightStatusMonitor.cs`, `ColorlightFrameBuffer.cs` | The status poll that reports model, blackout, brightness and input |
 | `README.md` | Model table (`?` cells), power/brightness/video mute, Mobile Control, join map |

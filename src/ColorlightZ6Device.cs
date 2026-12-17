@@ -26,7 +26,7 @@ namespace PepperDash.Essentials.Plugins
 		private const int ReconnectThrottleMs = 5000;
 		private DateTime _lastConnectAttempt = DateTime.MinValue;
 		// Default input codes for inputs 1-7 (HDMI, DVI, DVI-2, DVI-3, DVI-4, SDI, SDI-2), per the Z6.
-		// Override per input with friendlyNames[].inputCode for other models.
+		// Override per input with activeInputs[].inputCode for other models.
 		private static readonly byte[] DefaultInputCodes = { 0x10, 0x50, 0x02, 0x03, 0x04, 0x20, 0x21 };
 		private const long DefaultPollTimeMs = 30000;
 		private const long DefaultWarningTimeMs = 120000;
@@ -115,6 +115,9 @@ namespace PepperDash.Essentials.Plugins
 			VideoMuteIsOn = new BoolFeedback(Key + "-VideoMuteIsOn", () => _videoMuteIsOn);
 
 			this.LogInformation("Creating Colorlight Z6 controller with id: {Id}", _id);
+
+			if (config.HasLegacyFriendlyNames)
+				this.LogWarning("friendlyNames is no longer used and was ignored. Use activeInputs: [{ \"key\", \"name\", \"inputCode\" }]");
 
 			SetupInputs();
 
@@ -344,22 +347,38 @@ namespace PepperDash.Essentials.Plugins
 		}
 
 		/// <summary>
-		/// Builds Inputs and the routing input ports from the seven inputs, applying friendlyNames names and
-		/// leaving out inputs with hideInput.
+		/// Builds Inputs and the routing input ports from the seven inputs, in the activeInputs order with its names
+		/// (all seven, with default names, when activeInputs is not set).
 		/// </summary>
 		private void SetupInputs()
 		{
 			var inputs = new ColorlightInputs();
 
-			for (var i = 0; i < InputKeys.Length; i++)
+			// The order the inputs are offered in: the activeInputs order when it is set, otherwise 1 to 7
+			var order = new List<int>();
+			if (UsesActiveInputs)
 			{
-				var number = i + 1;
-				if (IsInputHidden(number))
-					continue;
+				foreach (var active in _config.ActiveInputs)
+				{
+					var index = active == null ? -1 : Array.FindIndex(InputKeys, k => string.Equals(k, active.Key, StringComparison.OrdinalIgnoreCase));
+					if (index < 0)
+						this.LogWarning("activeInputs key '{Key}' is not an input, ignored. Use: {Keys}", active == null ? null : active.Key, string.Join(", ", InputKeys));
+					else if (order.Contains(index + 1))
+						this.LogWarning("activeInputs key '{Key}' is listed twice, the first is used", active.Key);
+					else
+						order.Add(index + 1);
+				}
+			}
+			else
+			{
+				order.AddRange(Enumerable.Range(1, InputKeys.Length).Where(n => !IsInputHidden(n)));
+			}
 
+			foreach (var number in order)
+			{
+				var i = number - 1;
 				var key = InputKeys[i];
-				var friendly = GetFriendlyConfigForButton(number);
-				var name = friendly != null && !string.IsNullOrEmpty(friendly.Name) ? friendly.Name : DefaultInputNames[i];
+				var name = GetInputFriendlyName(number, DefaultInputNames[i]);
 				var capturedNumber = number;
 
 				inputs.Items[key] = new ColorlightInput(key, name, number, this);
@@ -403,14 +422,6 @@ namespace PepperDash.Essentials.Plugins
             }
         }
 
-		private ColorlightInputFriendlyName GetFriendlyConfigForButton(int inputNumber)
-		{
-			if (_config == null || _config.FriendlyNames == null)
-				return null;
-
-			return _config.FriendlyNames.FirstOrDefault(f => f.InputNumber == inputNumber);
-		}
-
 		/// <summary>Brightness as 0-100 percent.</summary>
 		public double BrightnessPercent
 		{
@@ -436,72 +447,35 @@ namespace PepperDash.Essentials.Plugins
 			base.CreateMobileControlMessengers();
 		}
 
+		private bool UsesActiveInputs
+		{
+			get { return _config != null && _config.ActiveInputs != null && _config.ActiveInputs.Count > 0; }
+		}
+
+		/// <summary>The activeInputs entry for input 1-7 (matched on its key, ignoring case), or null.</summary>
+		private ActiveInputs GetActiveInput(int inputNumber)
+		{
+			if (!UsesActiveInputs || inputNumber < 1 || inputNumber > InputKeys.Length)
+				return null;
+
+			var key = InputKeys[inputNumber - 1];
+			return _config.ActiveInputs.FirstOrDefault(a => a != null && string.Equals(a.Key, key, StringComparison.OrdinalIgnoreCase));
+		}
+
+		/// <summary>An input is hidden when activeInputs is set and does not list it.</summary>
 		private bool IsInputHidden(int inputNumber)
 		{
-			var friendly = GetFriendlyConfigForButton(inputNumber);
-			return friendly != null && friendly.HideInput;
+			return UsesActiveInputs && GetActiveInput(inputNumber) == null;
 		}
 
+		/// <summary>The activeInputs name for an input, else the default. Blank when hidden.</summary>
 		private string GetInputFriendlyName(int inputNumber, string defaultName)
 		{
-			var friendly = GetFriendlyConfigForButton(inputNumber);
-			if (friendly == null || string.IsNullOrEmpty(friendly.Name) || friendly.HideInput)
-				return friendly != null && friendly.HideInput ? string.Empty : defaultName;
+			if (IsInputHidden(inputNumber))
+				return string.Empty;
 
-			return friendly.Name;
-		}
-
-		private void ExecuteButtonAction(ushort buttonIndex)
-		{
-			// buttonIndex is 1-7 corresponding to joins 11-17
-			var friendly = GetFriendlyConfigForButton(buttonIndex);
-			var anyAction = false;
-
-			// If we have a config entry, evaluate optional actions
-			if (friendly != null)
-			{
-				// Optional input selection override
-				if (friendly.InputSelect.HasValue)
-				{
-					var routeInput = friendly.InputSelect.Value;
-					if (routeInput >= 1 && routeInput <= 7)
-					{
-						SelectInput((ushort)routeInput);
-						anyAction = true;
-					}
-					else
-					{
-						this.LogWarning("ExecuteButtonAction: inputSelect {RouteInput} out of range (1-7) for button {ButtonIndex}", routeInput, buttonIndex);
-					}
-				}
-
-				// Optional brightness
-				if (friendly.Brightness.HasValue)
-				{
-					SetBrightness(friendly.Brightness.Value);
-					anyAction = true;
-				}
-
-				// Optional preset recall
-				if (friendly.Preset.HasValue)
-				{
-					if (friendly.Preset.Value > 0)
-					{
-						RecallPreset(friendly.Preset.Value);
-						anyAction = true;
-					}
-					else
-					{
-						this.LogWarning("ExecuteButtonAction: preset value {Preset} is out of range (>0) for button {ButtonIndex}", friendly.Preset.Value, buttonIndex);
-					}
-				}
-			}
-
-			// Backward-compatible default: if no config or no explicit actions, treat as input select for this index
-			if (!anyAction)
-			{
-				SelectInput(buttonIndex);
-			}
+			var active = GetActiveInput(inputNumber);
+			return active == null || string.IsNullOrEmpty(active.Name) ? defaultName : active.Name;
 		}
 
 				/// <summary>
@@ -575,7 +549,7 @@ namespace PepperDash.Essentials.Plugins
 			ModelFeedback.LinkInputSig(trilist.StringInput[joinMap.Model.JoinNumber]);
 
 			// digital input-select buttons (11-17) mapped to logical buttons 1-7,
-			// honoring any hideInput settings and executing configured actions
+			// leaving out the inputs activeInputs does not list
 			const int maxInputs = 7;
 			for (var i = 0; i < maxInputs; i++)
 			{
@@ -586,11 +560,11 @@ namespace PepperDash.Essentials.Plugins
 					continue;
 
 				var localButtonIndex = buttonIndex; // avoid modified-closure issue
-				trilist.SetSigTrueAction(joinNumber, () => ExecuteButtonAction(localButtonIndex));
+				trilist.SetSigTrueAction(joinNumber, () => SelectInput(localButtonIndex));
 			}
 
 			// populate input names on InputNamesOffset serial joins,
-			// applying friendlyNames and hideInput configuration
+			// applying the activeInputs names and leaving out unlisted inputs
 			var defaultInputNames = DefaultInputNames;
 			for (var i = 0; i < defaultInputNames.Length; i++)
 			{
@@ -719,13 +693,13 @@ namespace PepperDash.Essentials.Plugins
 		}
 
 		/// <summary>
-		/// Protocol input code for input 1-7: friendlyNames[].inputCode if set, otherwise the Z6 default.
+		/// Protocol input code for input 1-7: activeInputs[].inputCode if set, otherwise the Z6 default.
 		/// </summary>
 		private byte GetInputCode(int input)
 		{
-			var friendly = GetFriendlyConfigForButton(input);
-			if (friendly != null && friendly.InputCode.HasValue)
-				return friendly.InputCode.Value;
+			var active = GetActiveInput(input);
+			if (active != null && active.InputCode.HasValue)
+				return active.InputCode.Value;
 
 			return DefaultInputCodes[input - 1];
 		}
