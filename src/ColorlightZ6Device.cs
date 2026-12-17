@@ -625,11 +625,19 @@ namespace PepperDash.Essentials.Plugins
 				return;
 			}
 
-			// Model is unknown until the first status reply; send anyway rather than block presets
+			// Model is unknown until the first status reply; send anyway rather than block presets.
+			// For models the protocol table lists without presets the support is unconfirmed (the API document's
+			// section 2.1.2 shows no restriction), so send unless properties.allowPresets is false.
 			if (_modelCode.HasValue && !ColorlightModels.SupportsPresets(_modelCode.Value))
 			{
-				this.LogWarning("RecallPreset: {Model} does not support presets, ignored", _model);
-				return;
+				if (_config != null && _config.AllowPresets == false)
+				{
+					this.LogWarning("RecallPreset: {Model} is listed without presets and allowPresets is false, ignored", _model);
+					return;
+				}
+
+				if (_config == null || !_config.AllowPresets.HasValue)
+					this.LogWarning("RecallPreset: {Model} is listed without presets in the protocol table, sending anyway (unconfirmed). Set allowPresets true to silence or false to block", _model);
 			}
 
 			// per manufacturer documentation, preset value is 0-based, but SIMPL uses 1-based

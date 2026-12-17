@@ -8,7 +8,7 @@ It needs Python 3.8 or later and nothing else.
 
 - Answers status polls (Detecting Sender Parameters) only for its own sender id, with the model, blackout state, brightness and current input.
 - Accepts brightness (`0x21`), blackout (`0x11`), input select (`0x33`, applied on Batch Operation `0x6f`) and preset (`0x74`), and logs each one.
-- Ignores presets on the S6/S6F, as the real senders do.
+- Accepts presets on the S6/S6F too (the API document shows no per-model restriction). `--reject-presets` ignores them, to emulate a sender that does not support them.
 - Over TCP, sends the protocol's heartbeat (`99 99 04 00`) every second. Nothing is sent unasked over UDP.
 - Sends the short Command Response (`ef 00 04 00`) when a frame asks for it.
 
@@ -27,6 +27,7 @@ python colorlight_emulator.py -v               # also log heartbeats and status 
 | `--id` | `0` | Sender id it answers as |
 | `--transport` | `tcp` for Z6, `udp` for S6/S6F | `tcp`, `udp` or `both` |
 | `--tcp-port` / `--udp-port` | `9999` / `9099` | Listening ports |
+| `--reject-presets` | off | Ignore preset frames (0x74) on any model |
 | `--auto-input` | off | Report automatic input switching (S6/S6F flag) |
 | `-v` | off | Also log heartbeats and status polls |
 
@@ -57,5 +58,5 @@ The PC's firewall must allow the port in.
 | Wrong id over TCP | Run with `--id 1`, config `id` 0 | Warning: "Connected but no status reply from sender 0. Check properties.id." |
 | No sender | Stop the emulator | Warning: "No reply from sender 0 …" and IsOnline low after 2 minutes; Error after 5 minutes |
 | Back again | Restart it | Information: "Sender 0 responding again." |
-| S6F | `--model s6f`, UDP config | Online over UDP; preset recall logs a Warning in the plugin and nothing is sent |
+| S6F | `--model s6f`, UDP config | Online over UDP; preset recall logs a Warning in the plugin ("sending anyway, unconfirmed") and the emulator logs the preset. With `--reject-presets` the emulator logs it as ignored; set `allowPresets: false` to block it in the plugin instead |
 | Power-on brightness | Set `powerOnBrightness`, press PowerOn | Emulator logs blackout off, then the brightness |
