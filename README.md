@@ -231,6 +231,22 @@ Input feedback comes from the sender's current input in the status poll, matched
 }
 ```
 
+## Mobile Control
+
+If a Mobile Control device is loaded, the plugin registers a messenger at `/device/{deviceKey}`, so a touch panel can control the sender without SIMPL. Nothing to configure; `friendlyNames` names and `hideInput` apply.
+
+| Message | Direction | Content |
+|---|---|---|
+| `/fullStatus` | to plugin | Request the status; it is also pushed whenever power, brightness, input or model changes |
+| `/powerOn`, `/powerOff` | to plugin | Show On (then `powerOnBrightness` if set) and Show Off (blackout) |
+| `/setBrightness` | to plugin | Percent, 0-100 |
+| `/selectInput` | to plugin | Input number, 1-7 |
+| status | from plugin | `powerIsOn`, `brightness` (percent), `brightnessRaw` (0-65535), `currentInput` (1-7, 0 unknown), `inputs` (`number`, `name`, `hidden`), `model` |
+
+Other code can use the public `PowerIsOnFeedback`, `PowerIsOffFeedback`, `BrightnessFeedback`, `InputNumberFeedback`, `SelectInput(ushort)` and `GetInputs()` instead of the bridge. Online status comes from `CommunicationMonitor`, which the core device list already reports.
+
+**Input select by model:** the code sent is the Z6's (see [Input codes](#input-codes)). It is only expected to work on the Z6 over TCP. The S6/S6F over UDP numbers its inputs differently, and select has not been checked on one; set `friendlyNames[].inputCode` to the sender's own code and verify on hardware. Input *feedback* is read from the status poll on every model, and shows 0 when the code matches no input number.
+
 ## SIMPL Bridge Join Map
 
 The SIMPL bridge mapping is defined by the `ColorlightZ6BridgeJoinMap` class. The tables below show the join numbers, directions, types, and descriptions.

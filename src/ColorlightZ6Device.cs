@@ -3,7 +3,9 @@ using Crestron.SimplSharpPro.DeviceSupport;
 using PepperDash.Core;
 using PepperDash.Core.Logging;
 using PepperDash.Essentials.Core;
+using PepperDash.Essentials.AppServer.Messengers;
 using PepperDash.Essentials.Core.Bridges;
+using PepperDash.Essentials.Core.DeviceTypeInterfaces;
 using System;
 using System.Linq;
 using System.Collections.Generic;
@@ -31,6 +33,11 @@ namespace PepperDash.Essentials.Plugins
 		public IntFeedback InputNumberFeedback;
 		public IntFeedback BrightnessFeedback;
 		public StringFeedback ModelFeedback;
+		/// <summary>True while blackout is off (Show On). Public so other code does not need the bridge.</summary>
+		public BoolFeedback PowerIsOnFeedback;
+		/// <summary>True while blackout is on (Show Off).</summary>
+		public BoolFeedback PowerIsOffFeedback;
+		private static readonly string[] DefaultInputNames = { "HDMI", "DVI", "DVI-2", "DVI-3", "DVI-4", "SDI", "SDI-2" };
 		private ushort _brightness;
 		private string _model = string.Empty;
 		private byte? _modelCode;
@@ -87,6 +94,8 @@ namespace PepperDash.Essentials.Plugins
 			InputNumberFeedback = new IntFeedback(Key + "-InputNumberFeedback", () => InputNumber);
 			BrightnessFeedback = new IntFeedback(Key + "-BrightnessFeedback", () => _brightness);
 			ModelFeedback = new StringFeedback(Key + "-ModelFeedback", () => _model);
+			PowerIsOnFeedback = new BoolFeedback(Key + "-PowerIsOnFeedback", () => _powerIsOn);
+			PowerIsOffFeedback = new BoolFeedback(Key + "-PowerIsOffFeedback", () => _powerIsOff);
 
 			this.LogInformation("Creating Colorlight Z6 controller with id: {Id}", _id);
 
@@ -277,6 +286,46 @@ namespace PepperDash.Essentials.Plugins
 			return _config.FriendlyNames.FirstOrDefault(f => f.InputNumber == inputNumber);
 		}
 
+		/// <summary>
+		/// The seven selectable inputs with their friendlyNames name and hideInput flag applied.
+		/// A hidden input keeps its default name here; the flag says not to show it.
+		/// </summary>
+		public IEnumerable<ColorlightInputInfo> GetInputs()
+		{
+			for (var i = 0; i < DefaultInputNames.Length; i++)
+			{
+				var number = i + 1;
+				var friendly = GetFriendlyConfigForButton(number);
+				var name = friendly != null && !string.IsNullOrEmpty(friendly.Name) ? friendly.Name : DefaultInputNames[i];
+				yield return new ColorlightInputInfo { Number = number, Name = name, Hidden = IsInputHidden(number) };
+			}
+		}
+
+		/// <summary>Brightness as 0-100 percent.</summary>
+		public double BrightnessPercent
+		{
+			get { return Math.Round(_brightness / 65535d * 100d, 1); }
+		}
+
+		public bool PowerIsOn { get { return _powerIsOn; } }
+
+		public string Model { get { return _model; } }
+
+		protected override void CreateMobileControlMessengers()
+		{
+			var mobileControl = DeviceManager.AllDevices.OfType<IMobileControl>().FirstOrDefault();
+
+			if (mobileControl == null)
+			{
+				this.LogInformation("Mobile Control not found; skipping messenger registration");
+				return;
+			}
+
+			mobileControl.AddDeviceMessenger(new ColorlightMessenger(Key + "-colorlight", "/device/" + Key, this));
+
+			base.CreateMobileControlMessengers();
+		}
+
 		private bool IsInputHidden(int inputNumber)
 		{
 			var friendly = GetFriendlyConfigForButton(inputNumber);
@@ -426,7 +475,7 @@ namespace PepperDash.Essentials.Plugins
 
 			// populate input names on InputNamesOffset serial joins,
 			// applying friendlyNames and hideInput configuration
-			var defaultInputNames = new[] { "HDMI", "DVI", "DVI-2", "DVI-3", "DVI-4", "SDI", "SDI-2" };
+			var defaultInputNames = DefaultInputNames;
 			for (var i = 0; i < defaultInputNames.Length; i++)
 			{
 				var inputNumber = i + 1;
@@ -464,6 +513,9 @@ namespace PepperDash.Essentials.Plugins
 
 		private void UpdatePowerFeedback()
 		{
+			PowerIsOnFeedback.FireUpdate();
+			PowerIsOffFeedback.FireUpdate();
+
 			if (_trilist == null || _joinMap == null) return;
 
 			// Enforce invariant via the shared command/feedback joins:
@@ -483,7 +535,11 @@ namespace PepperDash.Essentials.Plugins
 			UpdatePowerFeedback();
 		}
 
-		private void SelectInput(ushort input)
+		/// <summary>
+		/// Selects input 1-7 (anything else clears the feedback to 0). Public so a Mobile Control messenger
+		/// or a room plugin can call it. See the README for what each model supports.
+		/// </summary>
+		public void SelectInput(ushort input)
 		{
 			// Map Crestron analog (1-7) to the sender's input code (see GetInputCode)
 			if (input < 1 || input > 7)
