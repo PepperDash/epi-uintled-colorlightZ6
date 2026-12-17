@@ -404,7 +404,7 @@ namespace PepperDash.Essentials.Plugins
 
 			trilist.SetSigTrueAction(joinMap.PowerOn.JoinNumber, PowerOn);
 			trilist.SetSigTrueAction(joinMap.PowerOff.JoinNumber, PowerOff);
-			trilist.SetUShortSigAction(joinMap.Preset.JoinNumber, RecallPreset); 
+			trilist.SetUShortSigAction(joinMap.Preset.JoinNumber, preset => RecallPreset(preset));
 			trilist.SetUShortSigAction(joinMap.Brightness.JoinNumber, SetBrightness);
 			BrightnessFeedback.LinkInputSig(trilist.UShortInput[joinMap.Brightness.JoinNumber]);
 			ModelFeedback.LinkInputSig(trilist.StringInput[joinMap.Model.JoinNumber]);
@@ -612,14 +612,18 @@ namespace PepperDash.Essentials.Plugins
 			SendBytes(BuildFrame(0x21, brightnessBytes));
 		}
 
-		public void RecallPreset(ushort preset)
+		/// <summary>
+		/// Recalls preset 1-16. Takes an int (like the other processor plugins) so a room plugin can find it
+		/// with <c>GetMethod("RecallPreset", new[] { typeof(int) })</c>. 0 is ignored silently.
+		/// </summary>
+		public void RecallPreset(int preset)
 		{
 			// 0 means "no preset" (SIMPL analogs start at and are often cleared to 0); ignore it silently
 			if (preset == 0)
 				return;
 
 			// The protocol supports presets 1-16
-			if (preset > 16)
+			if (preset < 0 || preset > 16)
 			{
 				this.LogWarning("RecallPreset: preset {Preset} is out of range (1-16), ignored", preset);
 				return;
