@@ -44,7 +44,9 @@ namespace PepperDash.Essentials.Plugins
             { 0x45, "X8E" }
         };
 
-        // Models the protocol lists without Preset Selection (0x74)
+        // Models the Class A protocol table lists without Preset Selection (0x74). The API document's
+        // section 2.1.2 (Preset Switching over TCP/UDP or RS232/TTL) shows no per-model restriction, so
+        // support on these models is unconfirmed, not known to be absent. See properties.allowPresets.
         private static readonly HashSet<byte> NoPresets = new HashSet<byte> { 0x15, 0x16, 0x2D, 0x3D };
 
         public static string GetName(byte code)
@@ -53,6 +55,10 @@ namespace PepperDash.Essentials.Plugins
             return Names.TryGetValue(code, out name) ? name : string.Format("Unknown (0x{0:X2})", code);
         }
 
+        /// <summary>
+        /// False for models the Class A protocol table lists without Preset Selection (0x74).
+        /// Unconfirmed, not proven: the frame may still work on them.
+        /// </summary>
         public static bool SupportsPresets(byte code)
         {
             return !NoPresets.Contains(code);

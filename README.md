@@ -16,7 +16,7 @@
 
 ### Model support (Class A protocol)
 
-The table below shows what the **Class A protocol** supports on each model, according to Colorlight's protocol document. It is not a list of models this plugin has been tested with. So far the plugin has only been implemented and tested against the **Z6 over TCP**. Other models may need changes to the plugin's behavior before they work fully: for example, the S6/S6F is controlled over UDP, has no preset recall, and numbers its inputs differently from the Z6.
+The table below shows what the **Class A protocol** supports on each model, according to Colorlight's protocol document. It is not a list of models this plugin has been tested with. So far the plugin has only been implemented and tested against the **Z6 over TCP**. Other models may need changes to the plugin's behavior before they work fully: for example, the S6/S6F is controlled over UDP, has unconfirmed preset recall (see below), and numbers its inputs differently from the Z6.
 
 | Model | TCP 9999 | UDP 9099 | Serial | Brightness | Show On/Off (blackout) | Preset recall |
 |-------|:--------:|:--------:|:------:|:----------:|:----------------------:|:-------------:|
@@ -25,13 +25,14 @@ The table below shows what the **Class A protocol** supports on each model, acco
 | CM8 | ✓ | | | ✓ | ✓ | ✓ |
 | Z6 PRO/Z6 PRO G2 | ✓ | | RS-232 | ✓ | ✓ | ✓ |
 | X20(LAN), X16E/X8E | ✓ | | RS-232 | ✓ | ✓ | ✓ |
-| S6/S6F | | ✓ | | ✓ | ✓ | |
+| S6/S6F | | ✓ | | ✓ | ✓ | ? |
 | X20, X5/X6/X7, X12, S20/S20F, S5 PRO | | | RS-232 | ✓ | ✓ | ✓ |
 | X1/X3, X2s/X4s | | | TTL | ✓ | ✓ | ✓ |
-| S10 | | | RS-232 | ✓ | | |
+| S10 | | | RS-232 | ✓ | | ? |
 | S10 PRO, S10 PRO-U | | | RS-232 | ✓ | | ✓ |
-| S7 | | | RS-232 | ✓ | ✓ | |
+| S7 | | | RS-232 | ✓ | ✓ | ? |
 
+- **Preset recall `?`**: the Class A table lists these models without Preset Selection (0x74), but the API document's section 2.1.2 (Preset Switching, "via TCP/UDP or RS232/TTL") shows no per-model restriction. The two disagree and neither has been checked on hardware, so the plugin sends the frame anyway and logs a Warning. Set `properties.allowPresets` to `true` to silence the Warning once a sender is confirmed to accept it, or to `false` to block the recall on these models. Models not marked `?` always send.
 - Serial runs at 115200 baud, 8N1. TTL-level ports need a level converter to connect to a Crestron RS-232 port.
 - The **X2/X4** and **X4e** have no network control or serial port (USB only), so this plugin cannot control them.
 - **Input select** uses the Z6's input codes. Other models number their inputs differently, so input select is only expected to work on the Z6.
@@ -172,6 +173,7 @@ Input feedback comes from the sender's current input in the status poll, matched
 				},
 				"id": 0,       // first (or only) sender; sends 0x00 0x00 as the ID bytes
 				"powerOnBrightness": 75,   // optional: percent to set on PowerOn
+				"allowPresets": true,       // optional: S6/S6F/S10/S7 only; see Model support
 				"friendlyNames": [
 					{
 						"inputNumber": 1,       // button 11

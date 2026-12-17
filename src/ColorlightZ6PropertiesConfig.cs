@@ -28,6 +28,15 @@ namespace PepperDash.Essentials.Plugins
         public double? PowerOnBrightness { get; set; }
 
         /// <summary>
+        /// Preset recall on models the Class A protocol table lists without Preset Selection (S6, S6F, S10, S7).
+        /// null (default): send the frame anyway and log a Warning, because the API document's section 2.1.2 shows no
+        /// per-model restriction. true: send without the Warning. false: block the recall and log a Warning.
+        /// Has no effect on other models, which always send.
+        /// </summary>
+        [JsonProperty("allowPresets")]
+        public bool? AllowPresets { get; set; }
+
+        /// <summary>
         /// Optional per-input configuration for friendly names and visibility.
         /// </summary>
         [JsonProperty("friendlyNames")]

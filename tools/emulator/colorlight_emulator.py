@@ -24,10 +24,12 @@ MAX_FRAME_LENGTH = 4096
 STATUS_REPLY_LENGTH = 260
 
 # model name -> (model code, default transport, supports presets, default input code)
+# S6/S6F accept preset 0x74 by default: the API document (2.1.2) shows no per-model restriction, while the
+# Class A table lists them without it. Use --reject-presets to emulate a sender that ignores the frame.
 MODELS = {
     "z6": (0x11, "tcp", True, 0x10),
-    "s6f": (0x15, "udp", False, 0x10),
-    "s6": (0x16, "udp", False, 0x10),
+    "s6f": (0x15, "udp", True, 0x10),
+    "s6": (0x16, "udp", True, 0x10),
 }
 
 
@@ -42,9 +44,11 @@ def hex_bytes(data):
 class Sender:
     """Device state and command handling, shared by the TCP and UDP front ends."""
 
-    def __init__(self, model, sender_id, auto_input, verbose):
+    def __init__(self, model, sender_id, auto_input, verbose, reject_presets=False):
         self.model = model
         self.model_code, _, self.supports_presets, self.input_code = MODELS[model]
+        if reject_presets:
+            self.supports_presets = False
         self.sender_id = sender_id
         self.auto_input = auto_input
         self.verbose = verbose
@@ -89,7 +93,7 @@ class Sender:
                 self.preset = payload[0]
                 log("<- preset {} (0-based)".format(self.preset))
             else:
-                log("<- preset {} IGNORED: {} has no presets".format(payload[0], self.model.upper()))
+                log("<- preset {} IGNORED: {} is set to reject presets".format(payload[0], self.model.upper()))
         elif command == 0x33 and len(payload) >= 2:
             self.pending_input = payload[1]
             log("<- input select layer {} code 0x{:02x} (applies on batch 0x6f)".format(payload[0], payload[1]))
@@ -228,10 +232,11 @@ async def main():
     parser.add_argument("--tcp-port", type=int, default=9999)
     parser.add_argument("--udp-port", type=int, default=9099)
     parser.add_argument("--auto-input", action="store_true", help="report automatic input switching (S6/S6F flag)")
+    parser.add_argument("--reject-presets", action="store_true", help="ignore preset frames (0x74), to emulate a sender without them")
     parser.add_argument("-v", "--verbose", action="store_true", help="also log heartbeats and status polls")
     args = parser.parse_args()
 
-    sender = Sender(args.model, args.id, args.auto_input, args.verbose)
+    sender = Sender(args.model, args.id, args.auto_input, args.verbose, args.reject_presets)
     transport = args.transport or MODELS[args.model][1]
     log("Emulating {} as sender {}".format(args.model.upper(), args.id))
 
