@@ -847,8 +847,8 @@ namespace PepperDash.Essentials.Plugins
 			}
 
 			// Model is unknown until the first status reply; send anyway rather than block presets.
-			// For models the protocol table lists without presets the support is unconfirmed (the API document's
-			// section 2.1.2 shows no restriction), so send unless properties.allowPresets is false.
+			// For models the API document's detailed table (5.2.3.16) lists without presets, the document may be
+			// outdated, so send until tested on hardware, unless properties.allowPresets is false.
 			if (_modelCode.HasValue && !ColorlightModels.SupportsPresets(_modelCode.Value))
 			{
 				if (_config != null && _config.AllowPresets == false)

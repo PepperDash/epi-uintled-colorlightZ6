@@ -21,7 +21,7 @@ Use this plugin to drive an LED wall processor (a SiliconCore SCT-SBS6F, believe
 
 ## 3. Remaining
 
-1. **Field test on a real S6F.** This is the only thing that settles #8. Over the transport the sender actually uses, recall a preset and see whether the wall changes. Record the model code from the status reply (`Model` join or log), the transport, and the result in issue #8. Then:
+1. **Field test on a real S6F.** This is the only thing that settles #8. The Class A document's detailed table (5.2.3.16) says S6/S6F do **not** support preset loading (0x74), and also not saving presets (0x73) or the layer position/size commands (0x35 to 0x37, 0x68); only its quick-start page (2.1.2) shows no restriction. **Presets must be tested with S6/S6F to validate the API documentation is correct**: the document may be outdated. The plugin sends the frame and logs a Warning until then. Over the transport the sender actually uses, recall a preset and see whether the wall changes. Record the model code from the status reply (`Model` join or log), the transport, and the result in issue #8. Then:
    - accepted: change the README `?` to a check and set the model table accordingly (or remove the code from `NoPresets`), and drop the default Warning;
    - rejected: document it, set `allowPresets: false`, and tell the consumer layouts cannot be presets on that wall.
 2. **Check input select on an S6F.** The plugin sends the Z6's input codes. The S6/S6F numbers inputs differently and select over UDP has not been checked. Use `friendlyNames[].inputCode` to override, and record the codes that work.
