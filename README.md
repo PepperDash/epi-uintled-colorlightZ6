@@ -250,6 +250,10 @@ The SIMPL bridge mapping is defined by the `ColorlightZ6BridgeJoinMap` class. Th
 | 21     | Preset      | FromSIMPL  | Analog  | Preset recall. SIMPL uses 1-based indexing; the EPI subtracts 1 and sends a 0-based preset index.                                            |
 | 11     | InputSelect | ToFromSIMPL| Analog  | Input select command and feedback, 1–7 (see [Input codes](#input-codes)). Feedback follows the sender's actual input from the status poll; 0 when the input matches no input number or the connection drops. |
 
+### Calling from another plugin
+
+A room plugin can recall a preset without a reference to this plugin: `public void RecallPreset(int preset)` is the same signature the other processor plugins use, so `type.GetMethod("RecallPreset", new[] { typeof(int) })` finds it. `0` is ignored silently, values above 16 (or negative) are logged and ignored, and `preset - 1` is sent on the wire. There is deliberately no `ushort` overload, because a lookup by name alone would then be ambiguous.
+
 ### Serial joins
 
 | Join # | Name             | Direction | Description                                                                                   |
