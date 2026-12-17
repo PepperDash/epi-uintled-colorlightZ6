@@ -49,7 +49,7 @@ Use this plugin to drive an LED wall processor (a SiliconCore SCT-SBS6F, believe
 | `src/ColorlightZ6Device.cs` | `RecallPreset(int)`, the `allowPresets` check, `SelectInput` (public), power feedbacks, `GetInputs()`, `CreateMobileControlMessengers()` |
 | `src/ColorlightMessenger.cs` | Mobile Control messenger and state message |
 | `src/ColorlightModels.cs` | Model names and the `NoPresets` list (unconfirmed) |
-| `src/ColorlightZ6PropertiesConfig.cs` | `control`, `id`, `powerOnBrightness`, `allowPresets`, `friendlyNames[]` |
+| `src/ColorlightZ6PropertiesConfig.cs` | `control`, `id`, `powerOnBrightnessPercent`, `brightness`, `allowPresets`, `friendlyNames[]` |
 | `src/ColorlightStatusMonitor.cs`, `ColorlightFrameBuffer.cs` | The status poll that reports the model code |
 | `README.md` | Model support table (`?` cells), Mobile Control section, config reference |
 | `tools/emulator/` | Python sender emulator (Z6 TCP, S6/S6F UDP); `--reject-presets` |

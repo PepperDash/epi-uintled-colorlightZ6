@@ -16,7 +16,7 @@ namespace PepperDash.Essentials.Plugins
 	// TwoWayDisplayBase gives Essentials v3 the display interfaces Mobile Control hooks up: IHasPowerControlWithFeedback
 	// (power on/off/toggle and PowerIsOnFeedback), IWarmingCooling, routing sink with input ports, and the current
 	// input. IHasInputs adds the selectable inputs. Same pattern as the Samsung MDC display plugin.
-	public class ColorlightZ6Device : TwoWayDisplayBase, ICommunicationMonitor, IBridgeAdvanced, IHasInputs<string>, IDisposable
+	public class ColorlightZ6Device : TwoWayDisplayBase, ICommunicationMonitor, IBridgeAdvanced, IHasInputs<string>, IBasicVideoMuteWithFeedback, IDisposable
 	{
 		private CTimer _heartbeatTimer;
 		// per manufacturer documentation, heartbeat must be sent every 1-second
@@ -49,7 +49,16 @@ namespace PepperDash.Essentials.Plugins
 		private ushort _brightness;
 		private string _model = string.Empty;
 		private byte? _modelCode;
-		private readonly ushort? _powerOnBrightness;
+		// Power is brightness (0 = off, powerOnBrightnessPercent = on); blackout is the video mute
+		private readonly ushort _powerOnBrightness;
+		private const double DefaultPowerOnPercent = 100d;
+		private bool _videoMuteIsOn;
+		/// <summary>High, medium and low brightness levels in percent, from the brightness config or the defaults.</summary>
+		public ushort BrightnessHigh { get; private set; }
+		public ushort BrightnessMedium { get; private set; }
+		public ushort BrightnessLow { get; private set; }
+		/// <summary>True while the sender is in blackout (the video mute).</summary>
+		public BoolFeedback VideoMuteIsOn { get; private set; }
 		private int _inputNumber;
 		private bool _powerIsOn;
 		private bool _powerIsOff;
@@ -103,19 +112,29 @@ namespace PepperDash.Essentials.Plugins
 			BrightnessFeedback = new IntFeedback(Key + "-BrightnessFeedback", () => _brightness);
 			ModelFeedback = new StringFeedback(Key + "-ModelFeedback", () => _model);
 			PowerIsOffFeedback = new BoolFeedback(Key + "-PowerIsOffFeedback", () => _powerIsOff);
+			VideoMuteIsOn = new BoolFeedback(Key + "-VideoMuteIsOn", () => _videoMuteIsOn);
 
 			this.LogInformation("Creating Colorlight Z6 controller with id: {Id}", _id);
 
 			SetupInputs();
 
-			if (config.PowerOnBrightness.HasValue)
+			// Power on level: percent (default 100), scaled to the sender's 0-65535 range
+			var powerOnPercent = DefaultPowerOnPercent;
+			if (config.PowerOnBrightnessPercent.HasValue)
 			{
-				var percent = Math.Clamp(config.PowerOnBrightness.Value, 0d, 100d);
-				if (percent != config.PowerOnBrightness.Value)
-					this.LogWarning("powerOnBrightness {Value} is out of range (0-100), clamped to {Clamped}", config.PowerOnBrightness.Value, percent);
+				powerOnPercent = Math.Clamp(config.PowerOnBrightnessPercent.Value, 0d, 100d);
+				if (powerOnPercent != config.PowerOnBrightnessPercent.Value)
+					this.LogWarning("powerOnBrightnessPercent {Value} is out of range (0-100), clamped to {Clamped}", config.PowerOnBrightnessPercent.Value, powerOnPercent);
 
-				_powerOnBrightness = (ushort)Math.Round(percent / 100d * 65535);
+				if (powerOnPercent == 0)
+					this.LogWarning("powerOnBrightnessPercent is 0, so PowerOn will leave the wall at brightness 0 (off)");
 			}
+
+			_powerOnBrightness = PercentToRaw(powerOnPercent);
+
+			BrightnessHigh = ClampPercent(config.Brightness != null ? config.Brightness.High : null, 75, "brightness.high");
+			BrightnessMedium = ClampPercent(config.Brightness != null ? config.Brightness.Medium : null, 50, "brightness.medium");
+			BrightnessLow = ClampPercent(config.Brightness != null ? config.Brightness.Low : null, 20, "brightness.low");
 		}
 
 		protected override void Initialize()
@@ -203,12 +222,12 @@ namespace PepperDash.Essentials.Plugins
 				ModelFeedback.FireUpdate();
 			}
 
-			var blackoutOff = (frame[15] & 0x01) == 0x01;
-			if (_powerIsOn != blackoutOff || _powerIsOff == blackoutOff)
+			// Flags DWORD 0, bit0: 1 = blackout disabled, 0 = enabled. Blackout is the video mute.
+			var blackoutEnabled = (frame[15] & 0x01) == 0x00;
+			if (_videoMuteIsOn != blackoutEnabled)
 			{
-				_powerIsOn = blackoutOff;
-				_powerIsOff = !blackoutOff;
-				UpdatePowerFeedback();
+				_videoMuteIsOn = blackoutEnabled;
+				UpdateVideoMuteFeedback();
 			}
 
 			var level = BitConverter.ToSingle(frame, 23);
@@ -220,6 +239,9 @@ namespace PepperDash.Essentials.Plugins
 					_brightness = brightness;
 					BrightnessFeedback.FireUpdate();
 				}
+
+				// Power is brightness: on when the level is above 0
+				UpdatePowerFromBrightness();
 			}
 
 			if (frame.Length > 192)
@@ -541,6 +563,12 @@ namespace PepperDash.Essentials.Plugins
 
 			trilist.SetSigTrueAction(joinMap.PowerOn.JoinNumber, PowerOn);
 			trilist.SetSigTrueAction(joinMap.PowerOff.JoinNumber, PowerOff);
+			trilist.SetSigTrueAction(joinMap.VideoMuteOn.JoinNumber, VideoMuteOn);
+			trilist.SetSigTrueAction(joinMap.VideoMuteOff.JoinNumber, VideoMuteOff);
+			trilist.SetSigTrueAction(joinMap.VideoMuteToggle.JoinNumber, VideoMuteToggle);
+			trilist.SetSigTrueAction(joinMap.BrightnessHigh.JoinNumber, () => SetBrightnessPercent(BrightnessHigh));
+			trilist.SetSigTrueAction(joinMap.BrightnessMedium.JoinNumber, () => SetBrightnessPercent(BrightnessMedium));
+			trilist.SetSigTrueAction(joinMap.BrightnessLow.JoinNumber, () => SetBrightnessPercent(BrightnessLow));
 			trilist.SetUShortSigAction(joinMap.Preset.JoinNumber, preset => RecallPreset(preset));
 			trilist.SetUShortSigAction(joinMap.Brightness.JoinNumber, SetBrightness);
 			BrightnessFeedback.LinkInputSig(trilist.UShortInput[joinMap.Brightness.JoinNumber]);
@@ -595,6 +623,7 @@ namespace PepperDash.Essentials.Plugins
 				UpdateBooleanFeedback(InputNumber);
 
 				UpdatePowerFeedback();
+				UpdateVideoMuteFeedback();
 
 			};
 		}
@@ -618,9 +647,52 @@ namespace PepperDash.Essentials.Plugins
 			// When device goes offline, clear fake power and input state
 			_powerIsOn = false;
 			_powerIsOff = false;
+			_videoMuteIsOn = false;
 			InputNumber = 0;
 			UpdateBooleanFeedback(0);
 			UpdatePowerFeedback();
+			UpdateVideoMuteFeedback();
+		}
+
+		private static ushort PercentToRaw(double percent)
+		{
+			return (ushort)Math.Round(Math.Clamp(percent, 0d, 100d) / 100d * 65535d);
+		}
+
+		private ushort ClampPercent(ushort? value, ushort fallback, string name)
+		{
+			if (!value.HasValue)
+				return fallback;
+
+			if (value.Value > 100)
+			{
+				this.LogWarning("{Name} {Value} is out of range (0-100), clamped to 100", name, value.Value);
+				return 100;
+			}
+
+			return value.Value;
+		}
+
+		/// <summary>Sets power feedback from the brightness: on above 0, off at 0.</summary>
+		private void UpdatePowerFromBrightness()
+		{
+			var on = _brightness > 0;
+			if (_powerIsOn == on && _powerIsOff == !on)
+				return;
+
+			_powerIsOn = on;
+			_powerIsOff = !on;
+			UpdatePowerFeedback();
+		}
+
+		private void UpdateVideoMuteFeedback()
+		{
+			VideoMuteIsOn.FireUpdate();
+
+			if (_trilist == null || _joinMap == null) return;
+
+			_trilist.BooleanInput[_joinMap.VideoMuteOn.JoinNumber].BoolValue = _videoMuteIsOn;
+			_trilist.BooleanInput[_joinMap.VideoMuteOff.JoinNumber].BoolValue = !_videoMuteIsOn;
 		}
 
 		/// <summary>
@@ -748,6 +820,7 @@ namespace PepperDash.Essentials.Plugins
 
 			_brightness = brightness;
 			BrightnessFeedback.FireUpdate();
+			UpdatePowerFromBrightness();
 
 			this.LogVerbose("SetBrightness: Level {Level} Percent {Percent}", brightness, brightnessPercent * 100);
 
@@ -793,32 +866,54 @@ namespace PepperDash.Essentials.Plugins
 		}
 
 		/// <summary>
-		/// PowerOn command triggers `Show On` within manufacturers API
+		/// Power is brightness. PowerOn sets brightness to powerOnBrightnessPercent (default 100%).
+		/// Blackout (the video mute) is not touched.
 		/// </summary>
 		public override void PowerOn()
 		{
-			_powerIsOn = true;
-			_powerIsOff = false;
-			UpdatePowerFeedback();
-
-			// Blackout (0x11): 0x01 disables blackout (show on)
-			SendBytes(BuildFrame(0x11, 0x01));
-
-			if (_powerOnBrightness.HasValue)
-				SetBrightness(_powerOnBrightness.Value);
+			SetBrightness(_powerOnBrightness);
 		}
 
 		/// <summary>
-		/// PowerOff command triggers `Show Off` within manufacturers API
+		/// PowerOff sets brightness to 0. Blackout (the video mute) is not touched.
 		/// </summary>
 		public override void PowerOff()
 		{
-			_powerIsOn = false;
-			_powerIsOff = true;
-			UpdatePowerFeedback();
+			SetBrightness(0);
+		}
 
-			// Blackout (0x11): 0x00 enables blackout (show off)
+		/// <summary>Sets brightness to the high, medium or low level (percent) from the brightness config.</summary>
+		public void SetBrightnessPercent(double percent)
+		{
+			SetBrightness(PercentToRaw(percent));
+		}
+
+		/// <summary>
+		/// Video mute on: Blackout enabled (0x11, 0x00). Independent of power.
+		/// </summary>
+		public void VideoMuteOn()
+		{
+			_videoMuteIsOn = true;
+			UpdateVideoMuteFeedback();
 			SendBytes(BuildFrame(0x11, 0x00));
+		}
+
+		/// <summary>
+		/// Video mute off: Blackout disabled (0x11, 0x01).
+		/// </summary>
+		public void VideoMuteOff()
+		{
+			_videoMuteIsOn = false;
+			UpdateVideoMuteFeedback();
+			SendBytes(BuildFrame(0x11, 0x01));
+		}
+
+		public void VideoMuteToggle()
+		{
+			if (_videoMuteIsOn)
+				VideoMuteOff();
+			else
+				VideoMuteOn();
 		}
 
 		/// <summary>

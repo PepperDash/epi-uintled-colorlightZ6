@@ -59,4 +59,5 @@ The PC's firewall must allow the port in.
 | No sender | Stop the emulator | Warning: "No reply from sender 0 …" and IsOnline low after 2 minutes; Error after 5 minutes |
 | Back again | Restart it | Information: "Sender 0 responding again." |
 | S6F | `--model s6f`, UDP config | Online over UDP; preset recall logs a Warning in the plugin ("sending anyway, unconfirmed") and the emulator logs the preset. With `--reject-presets` the emulator logs it as ignored; set `allowPresets: false` to block it in the plugin instead |
-| Power-on brightness | Set `powerOnBrightness`, press PowerOn | Emulator logs blackout off, then the brightness |
+| Power | Press PowerOn, then PowerOff | Emulator logs brightness (`powerOnBrightnessPercent`, default 100%), then brightness 0; blackout is untouched |
+| Video mute | Video Mute On / Off | Emulator logs blackout on / off; power feedback does not change |
