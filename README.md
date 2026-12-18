@@ -304,3 +304,134 @@ A room plugin can recall a preset without a reference to this plugin: `public vo
 | 11     | InputNamesOffset | ToSimpl   | Input names (HDMI, DVI, DVI-2, DVI-3, DVI-4, SDI, SDI-2, ...), starting at this offset.       |
 
 
+<!-- START Minimum Essentials Framework Versions -->
+### Minimum Essentials Framework Versions
+
+- 3.0.0
+<!-- END Minimum Essentials Framework Versions -->
+<!-- START Config Example -->
+### Config Example
+
+```json
+{
+    "key": "GeneratedKey",
+    "uid": 1,
+    "name": "GeneratedName",
+    "type": "ColorlightZ6Properties",
+    "group": "Group",
+    "properties": {
+        "control": "SampleValue",
+        "id": "SampleValue",
+        "communicationMonitorProperties": "SampleValue",
+        "powerOnBrightnessPercent": 0,
+        "powerOnBrightness": 0,
+        "brightness": {
+            "high": "SampleValue",
+            "medium": "SampleValue",
+            "low": "SampleValue"
+        },
+        "allowPresets": true,
+        "activeInputs": [
+            {
+                "key": "SampleString",
+                "name": "SampleString",
+                "inputCode": "SampleValue"
+            }
+        ],
+        "friendlyNames": "SampleValue",
+        "HasLegacyFriendlyNames": true
+    }
+}
+```
+<!-- END Config Example -->
+<!-- START Supported Types -->
+
+<!-- END Supported Types -->
+<!-- START Join Maps -->
+### Join Maps
+
+#### Digitals
+
+| Join | Type (RW) | Description |
+| --- | --- | --- |
+| 1 | R | Power Off (brightness 0) / Power Is Off (brightness 0) |
+| 2 | R | Power On (powerOnBrightnessPercent) / Power Is On (brightness above 0) |
+| 11 | R | Input Select |
+| 30 | R | Video Mute Toggle (Blackout) |
+| 31 | R | Video Mute On / Is On (Blackout enabled) |
+| 32 | R | Video Mute Off / Is Off (Blackout disabled) |
+| 33 | R | Set brightness to the high level (brightness.high, default 75%) |
+| 34 | R | Set brightness to the medium level (brightness.medium, default 50%) |
+| 35 | R | Set brightness to the low level (brightness.low, default 20%) |
+| 50 | R | Is Online |
+
+#### Analogs
+
+| Join | Type (RW) | Description |
+| --- | --- | --- |
+| 11 | R | Input Select (command and feedback) |
+| 33 | R | Brightness level (command and feedback), 0-65535 |
+| 21 | R | Preset Recall |
+
+#### Serials
+
+| Join | Type (RW) | Description |
+| --- | --- | --- |
+| 1 | R | Device Name |
+| 2 | R | Sender model reported by the status poll (e.g. Z6, S6F) |
+| 11 | R | Input Names Offset |
+<!-- END Join Maps -->
+<!-- START Interfaces Implemented -->
+### Interfaces Implemented
+
+- ISelectableItems<string>
+- ICommunicationMonitor
+- IBridgeAdvanced
+- IHasInputs<string>
+- IBasicVideoMuteWithFeedback
+- IDisposable
+- IKeyName
+<!-- END Interfaces Implemented -->
+<!-- START Base Classes -->
+### Base Classes
+
+- MessengerBase
+- TwoWayDisplayBase
+- StatusMonitorBase
+- JoinMapBaseAdvanced
+<!-- END Base Classes -->
+<!-- START Public Methods -->
+### Public Methods
+
+- public void Select()
+- public void LinkToApi(BasicTriList trilist, uint joinStart, string joinMapKey, EiscApiAdvanced bridge)
+- public void SelectInput(ushort input)
+- public void SendBytes(byte[] command)
+- public void SetBrightness(ushort brightness)
+- public void RecallPreset(int preset)
+- public void SetBrightnessPercent(double percent)
+- public void VideoMuteOn()
+- public void VideoMuteOff()
+- public void VideoMuteToggle()
+- public void Dispose()
+- public void StatusReplyReceived()
+- public void DataReceived()
+- public void Clear()
+<!-- END Public Methods -->
+<!-- START Bool Feedbacks -->
+### Bool Feedbacks
+
+- PowerIsOffFeedback
+- VideoMuteIsOn
+<!-- END Bool Feedbacks -->
+<!-- START Int Feedbacks -->
+### Int Feedbacks
+
+- InputNumberFeedback
+- BrightnessFeedback
+<!-- END Int Feedbacks -->
+<!-- START String Feedbacks -->
+### String Feedbacks
+
+- ModelFeedback
+<!-- END String Feedbacks -->
