@@ -355,3 +355,5 @@ MigrationBackup/
 
 # Colorlight Z6 Plugin
 output/*
+# Vendor documents (Colorlight API PDF), kept locally and not committed
+docs-ignored/

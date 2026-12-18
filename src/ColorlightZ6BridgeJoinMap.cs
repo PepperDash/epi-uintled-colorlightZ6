@@ -1,12 +1,12 @@
 ﻿using PepperDash.Essentials.Core;
 
-namespace PepperDash.Essentials.Plugins.Colorlight.Z6
+namespace PepperDash.Essentials.Plugins
 {
-    public class ColorlightZ6JoinMap : JoinMapBaseAdvanced
+    public class ColorlightZ6BridgeJoinMap : JoinMapBaseAdvanced
 	{
         #region Digital Joins
 
-        // PowerOff triggers `Show Off` within manufacturers API
+        // PowerOff sets brightness to 0 (blackout is the video mute)
         [JoinName("PowerOff")]
         public JoinDataComplete PowerOff =
             new JoinDataComplete(
@@ -17,12 +17,12 @@ namespace PepperDash.Essentials.Plugins.Colorlight.Z6
             },
             new JoinMetadata
             {
-                Description = "Power Off / Power Is Off",
+                Description = "Power Off (brightness 0) / Power Is Off (brightness 0)",
                 JoinCapabilities = eJoinCapabilities.ToFromSIMPL,
                 JoinType = eJoinType.Digital
             });
 
-        // PowerOn triggers `Show On` within manufacturers API
+        // PowerOn sets brightness to powerOnBrightnessPercent (blackout is the video mute)
         [JoinName("PowerOn")]
         public JoinDataComplete PowerOn =
             new JoinDataComplete(
@@ -33,7 +33,7 @@ namespace PepperDash.Essentials.Plugins.Colorlight.Z6
             },
             new JoinMetadata
             {
-                Description = "Power On / Power Is On",
+                Description = "Power On (powerOnBrightnessPercent) / Power Is On (brightness above 0)",
                 JoinCapabilities = eJoinCapabilities.ToFromSIMPL,
                 JoinType = eJoinType.Digital
             });
@@ -51,6 +51,90 @@ namespace PepperDash.Essentials.Plugins.Colorlight.Z6
                 JoinCapabilities = eJoinCapabilities.ToFromSIMPL,
                 JoinType = eJoinType.Digital
             });    
+
+		[JoinName("VideoMuteToggle")]
+		public JoinDataComplete VideoMuteToggle = new JoinDataComplete(
+			new JoinData
+			{
+				JoinNumber = 30,
+				JoinSpan = 1
+			},
+			new JoinMetadata
+			{
+				Description = "Video Mute Toggle (Blackout)",
+				JoinCapabilities = eJoinCapabilities.FromSIMPL,
+				JoinType = eJoinType.Digital
+			});
+
+		[JoinName("VideoMuteOn")]
+		public JoinDataComplete VideoMuteOn = new JoinDataComplete(
+			new JoinData
+			{
+				JoinNumber = 31,
+				JoinSpan = 1
+			},
+			new JoinMetadata
+			{
+				Description = "Video Mute On / Is On (Blackout enabled)",
+				JoinCapabilities = eJoinCapabilities.ToFromSIMPL,
+				JoinType = eJoinType.Digital
+			});
+
+		[JoinName("VideoMuteOff")]
+		public JoinDataComplete VideoMuteOff = new JoinDataComplete(
+			new JoinData
+			{
+				JoinNumber = 32,
+				JoinSpan = 1
+			},
+			new JoinMetadata
+			{
+				Description = "Video Mute Off / Is Off (Blackout disabled)",
+				JoinCapabilities = eJoinCapabilities.ToFromSIMPL,
+				JoinType = eJoinType.Digital
+			});
+
+		[JoinName("BrightnessHigh")]
+		public JoinDataComplete BrightnessHigh = new JoinDataComplete(
+			new JoinData
+			{
+				JoinNumber = 33,
+				JoinSpan = 1
+			},
+			new JoinMetadata
+			{
+				Description = "Set brightness to the high level (brightness.high, default 75%)",
+				JoinCapabilities = eJoinCapabilities.FromSIMPL,
+				JoinType = eJoinType.Digital
+			});
+
+		[JoinName("BrightnessMedium")]
+		public JoinDataComplete BrightnessMedium = new JoinDataComplete(
+			new JoinData
+			{
+				JoinNumber = 34,
+				JoinSpan = 1
+			},
+			new JoinMetadata
+			{
+				Description = "Set brightness to the medium level (brightness.medium, default 50%)",
+				JoinCapabilities = eJoinCapabilities.FromSIMPL,
+				JoinType = eJoinType.Digital
+			});
+
+		[JoinName("BrightnessLow")]
+		public JoinDataComplete BrightnessLow = new JoinDataComplete(
+			new JoinData
+			{
+				JoinNumber = 35,
+				JoinSpan = 1
+			},
+			new JoinMetadata
+			{
+				Description = "Set brightness to the low level (brightness.low, default 20%)",
+				JoinCapabilities = eJoinCapabilities.FromSIMPL,
+				JoinType = eJoinType.Digital
+			});
 
 		[JoinName("IsOnline")]
 		public JoinDataComplete IsOnline = new JoinDataComplete(
@@ -138,8 +222,8 @@ namespace PepperDash.Essentials.Plugins.Colorlight.Z6
 				},
                 new JoinMetadata
                 {
-                    Description = "Brightness control",
-                    JoinCapabilities = eJoinCapabilities.FromSIMPL,
+                    Description = "Brightness level (command and feedback), 0-65535",
+                    JoinCapabilities = eJoinCapabilities.ToFromSIMPL,
                     JoinType = eJoinType.Analog
                 });
 
@@ -177,6 +261,20 @@ namespace PepperDash.Essentials.Plugins.Colorlight.Z6
 				JoinType = eJoinType.Serial
 			});
 
+		[JoinName("Model")]
+		public JoinDataComplete Model = new JoinDataComplete(
+			new JoinData
+			{
+				JoinNumber = 2,
+				JoinSpan = 1
+			},
+			new JoinMetadata
+			{
+				Description = "Sender model reported by the status poll (e.g. Z6, S6F)",
+				JoinCapabilities = eJoinCapabilities.ToSIMPL,
+				JoinType = eJoinType.Serial
+			});
+
         [JoinName("InputNamesOffset")]
         public JoinDataComplete InputNamesOffset = new JoinDataComplete(
             new JoinData
@@ -193,8 +291,8 @@ namespace PepperDash.Essentials.Plugins.Colorlight.Z6
 
 		#endregion
 
-		public ColorlightZ6JoinMap(uint joinStart) 
-			: base(joinStart, typeof (ColorlightZ6JoinMap))
+		public ColorlightZ6BridgeJoinMap(uint joinStart) 
+			: base(joinStart, typeof (ColorlightZ6BridgeJoinMap))
         {
         }
 
